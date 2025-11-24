@@ -1,17 +1,44 @@
  
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Text, Alert, ActivityIndicator, Platform, PermissionsAndroid, ToastAndroid, ImageBackground } from 'react-native';
-import { Camera, useCameraDevice, useCameraPermission, useCodeScanner } from 'react-native-vision-camera';
+import { View, StyleSheet, Text, Alert, ActivityIndicator, Platform, PermissionsAndroid, ToastAndroid, ImageBackground, Dimensions } from 'react-native';
+import { Camera, useCameraDevice, useCameraPermission, useCodeScanner, useFrameProcessor } from 'react-native-vision-camera';
+import { useFaceDetector, type Face } from 'react-native-vision-camera-face-detector';
+import { runOnJS } from 'react-native-reanimated';
+
+const { width: windowWidth, height: windowHeight } = Dimensions.get('window');
 
 export default function QRScanner() {
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice('front');
   const [isScanning, setIsScanning] = useState(false);
- 
+  const [faces, setFaces] = useState<Face[]>([]);
+
   useEffect(() => {
     requestCameraPermission();
   }, []);
-   const codeScanner = useCodeScanner({
+
+  // Face detection options
+  const faceDetectionOptions = {
+    performanceMode: 'fast' as const,
+    landmarkMode: 'all' as const,
+    classificationMode: 'all' as const,
+    contourMode: 'none' as const, // Set to 'none' to allow multiple faces
+    minFaceSize: 0.15,
+    trackingEnabled: true,
+    cameraFacing: 'front' as const,
+  };
+
+  // Initialize face detector plugin
+  const faceDetector = useFaceDetector(faceDetectionOptions);
+
+  // Face detection frame processor
+  const frameProcessor = useFrameProcessor((frame) => {
+    'worklet';
+    const detectedFaces = faceDetector.detectFaces(frame);
+    runOnJS(setFaces)(detectedFaces);
+  }, [faceDetector]);
+
+  const codeScanner = useCodeScanner({
     codeTypes: ['qr', 'ean-13'],
     onCodeScanned: async (codes: any[]) => {
       // connectToCharger()
@@ -87,8 +114,35 @@ export default function QRScanner() {
         device={device}
         isActive={!isScanning}
         codeScanner={codeScanner}
+        frameProcessor={frameProcessor}
       />
-      <Text style={styles.overlayText}>Point the camera at a QR Code</Text>
+      
+      {/* Face detection overlays */}
+      {faces.map((face, index) => {
+        const { bounds } = face;
+        return (
+          <View
+            key={index}
+            style={[
+              styles.faceBox,
+              {
+                left: bounds.x,
+                top: bounds.y,
+                width: bounds.width,
+                height: bounds.height,
+              },
+            ]}
+          />
+        );
+      })}
+      
+      <View style={styles.infoContainer}>
+        <Text style={styles.overlayText}>
+          {faces.length > 0 
+            ? `${faces.length} Face${faces.length > 1 ? 's' : ''} Detected` 
+            : 'Point the camera at a face'}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -109,13 +163,22 @@ const styles = StyleSheet.create({
     color: '#000',
   },
   overlayText: {
-    position: 'absolute',
-    bottom: 40,
-    alignSelf: 'center',
     color: '#fff',
     fontSize: 16,
     backgroundColor: 'rgba(0,0,0,0.5)',
     padding: 10,
     borderRadius: 8,
+  },
+  infoContainer: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+  },
+  faceBox: {
+    position: 'absolute',
+    borderWidth: 2,
+    borderColor: '#00ff00',
+    backgroundColor: 'transparent',
+    borderRadius: 4,
   },
 });
