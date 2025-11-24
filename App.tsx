@@ -3,9 +3,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, Text, Alert, ActivityIndicator, Platform, PermissionsAndroid, ToastAndroid, ImageBackground } from 'react-native';
 import { Camera, useCameraDevice, useCameraPermission, useCodeScanner } from 'react-native-vision-camera';
 
-export default function QRScanner({ navigation }) {
+export default function QRScanner() {
   const { hasPermission, requestPermission } = useCameraPermission();
-  const device = useCameraDevice('back');
+  const device = useCameraDevice('front');
   const [isScanning, setIsScanning] = useState(false);
  
   useEffect(() => {
